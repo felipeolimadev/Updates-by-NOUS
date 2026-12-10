@@ -21,6 +21,11 @@ class ChannelTest {
         assertTrue(matchesRelease(catalog,"ci-94-1","main","NOUS-Catalog.apk"))
         assertFalse(matchesRelease(catalog,"spatial-sample-ci-120-1","experiment/organic-spatial","Design-System-experiment-organic-spatial.apk"))
         assertFalse(matchesRelease(next,"ci-120-1","main","Lens-lens-next-raw-first.apk"))
+        assertTrue(matchesRelease(orbit,"main","main","Orbit.apk"))
+        assertTrue(matchesRelease(next,"lens-next-raw-first","main","Lens-lens-next-raw-first.apk"))
+        assertTrue(matchesRelease(spatial,"experiment-organic-spatial","main","Design-System-experiment-organic-spatial.apk"))
+        assertFalse(matchesRelease(next,"main","main","Lens-lens-next-raw-first.apk"))
+        assertFalse(matchesRelease(catalog,"experiment-organic-spatial","main","Design-System.apk"))
         assertEquals(8,apps.size)
         assertTrue(apps.single { it.title == "Hub" }.privateRepo)
     }

@@ -10,3 +10,6 @@ CI versionCode = run number * 1000 + attempt. Do not silently rotate the signing
 
 ## APK filename convention
 Published APKs: `<App>.apk` on main, `<App>-<branch-with-slashes-replaced-by-hyphens>.apk` for active experimental channels. The build number stays in the release tag and APK manifest, not the asset filename. Lens-lens-next-raw-first.apk and Design-System-experiment-organic-spatial.apk are canonical. The updater accepts exact historical names only for the same active channel, prefers canonical names when both exist on the same release, and never creates additional catalog rows for old aliases. Historic release assets are preserved.
+
+## Permanent releases
+The canonical tag is the normalized branch name: main, lens-next-raw-first, or experiment-organic-spatial. Updates queries the exact tag, verifies metadata and digest, and only falls back to numbered CI releases if the permanent tag is not published yet. Existing releases remain historical. A rolling publication is not an atomic multi-asset transaction; a refresh/download during replacement may need retrying. No downgrade is offered.

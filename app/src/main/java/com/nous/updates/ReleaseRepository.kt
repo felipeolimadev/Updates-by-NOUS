@@ -20,6 +20,7 @@ internal const val SIGNER = "ef38920d1edc0ac610bc25a12f5acda280dcf36fcc94f725526
 internal data class AppSpec(val title: String, val repo: String, val pkg: String, val apk: String, val channel: String = "main", val privateRepo: Boolean = false) {
     val key get() = "$repo/$channel/$pkg"
     val experimental get() = channel != "main"
+    val permanentTag get() = channel.replace('/', '-')
 }
 internal val apps = listOf(
     AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "Hub.apk", privateRepo = true),
@@ -31,7 +32,7 @@ internal val apps = listOf(
     AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "Lens-lens-next-raw-first.apk", "lens-next/raw-first"),
     AppSpec("Spatial Sample", "Design-System-NOUS", "com.felipeserver.nous.spatial.sample", "Design-System-experiment-organic-spatial.apk", "experiment/organic-spatial")
 )
-internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = when (spec.channel) {
+internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = if (tag == spec.permanentTag) asset == spec.apk else when (spec.channel) {
     "lens-next/raw-first" -> Regex("lens-next-ci-[0-9]+-[0-9]+").matches(tag) &&
         (asset == spec.apk || asset == "LensNext-Lab-" + tag.removePrefix("lens-next-ci-") + ".apk")
     "experiment/organic-spatial" -> Regex("spatial-sample-ci-[0-9]+-[0-9]+").matches(tag) &&
@@ -39,7 +40,7 @@ internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: S
     else -> (asset == spec.apk || (spec.repo == "Design-System-NOUS" && asset == "NOUS-Catalog.apk") ||
         (spec.repo == "Hub-by-NOUS" && asset == "NOUS.apk")) &&
         (target.isBlank() || target == "main" || target == "master" || target.matches(Regex("[0-9a-fA-F]{40}"))) &&
-        (ciCode(tag) != null || !tag.startsWith("preview-"))
+        ciCode(tag) != null
 }
 internal data class Installed(val name: String, val code: Long, val signer: String?)
 internal data class Release(val tag: String, val name: String, val code: Long?, val minSdk: Int?, val url: String, val digest: String, val size: Long, val notes: String, val certificate: String? = null, val page: String = "")
@@ -64,7 +65,9 @@ internal class ReleaseRepository(private val context: Context) {
     private val pm = context.packageManager
     private val client = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     private fun request(url: String) = Request.Builder().url(url).header("User-Agent", "Updates-by-NOUS").build()
+    private class MissingRelease : Exception("Release ainda não publicada")
     private fun json(url: String): String = client.newCall(request(url)).execute().use { r ->
+        if (r.code == 404) throw MissingRelease()
         check(r.isSuccessful) { if (r.code == 403 || r.code == 429) "Limite de consultas do GitHub" else "GitHub: HTTP "+r.code }
         val body = requireNotNull(r.body)
         check(body.contentLength() <= 2_000_000)
@@ -87,34 +90,43 @@ internal class ReleaseRepository(private val context: Context) {
     } catch (_: PackageManager.NameNotFoundException) { null }
     suspend fun refresh(specs: List<AppSpec>): List<AppState> = withContext(Dispatchers.IO) {
         if (specs.first().privateRepo) return@withContext specs.map { AppState(it, installed(it), error = "Repositório privado — consulta autenticada necessária") }
-        try {
-            val candidates = mutableListOf<Candidate>()
+        val baseUrl = "https://api.github.com/repos/felipeolimadev/"+specs.first().repo+"/releases"
+        var historical: List<JSONObject>? = null
+        fun legacyReleases(): List<JSONObject> {
+            historical?.let { return it }
+            val result = mutableListOf<JSONObject>()
             for (page in 1..10) {
-                val array = JSONArray(json("https://api.github.com/repos/felipeolimadev/"+specs.first().repo+"/releases?per_page=30&page="+page))
-                for (i in 0 until array.length()) {
-                    val release = array.getJSONObject(i)
-                    if (release.optBoolean("draft")) continue
-                    val tag = release.getString("tag_name")
-                    val assets = release.getJSONArray("assets").let { list -> (0 until list.length()).map { list.getJSONObject(it) } }
-                    for (asset in assets) {
-                        val name = asset.optString("name")
-                        if (asset.optString("state") != "uploaded") continue
-                        for (spec in specs) if (matchesRelease(spec, tag, release.optString("target_commitish"), name)) {
-                            candidates += Candidate(spec.copy(apk = name), tag, release.optString("published_at"), asset, assets, release.optString("body"), release.optString("html_url"))
-                        }
-                    }
-                }
+                val array = JSONArray(json("$baseUrl?per_page=30&page=$page"))
+                for (i in 0 until array.length()) result += array.getJSONObject(i)
                 if (array.length() < 30) break
             }
-            specs.map { spec ->
-                val group = candidates.filter { it.spec.key == spec.key }
-                val c = if (group.isEmpty()) null else if (group.all { releaseOrder(it.tag) != null }) group.maxWith(compareBy<Candidate> { releaseOrder(it.tag)!! }.thenBy { it.spec.apk == spec.apk })
-                    else group.maxWith(compareBy<Candidate> { it.published }.thenBy { it.tag }.thenBy { it.spec.apk == spec.apk })
-                if (c == null) AppState(spec, installed(spec))
-                else try { describe(c) } catch (e: Exception) { AppState(spec, installed(spec), error = e.message ?: "Metadados inválidos") }
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { specs.map { AppState(it, installed(it), error = e.message ?: "Falha na consulta") } }
+            return result.also { historical = it }
+        }
+        specs.map { spec ->
+            try {
+                val permanent = try { JSONObject(json("$baseUrl/tags/"+spec.permanentTag)) }
+                    catch (_: MissingRelease) { null }
+                if (permanent != null) {
+                    require(permanent.getString("tag_name") == spec.permanentTag && !permanent.optBoolean("draft"))
+                    val candidate = candidates(spec, permanent).singleOrNull()
+                        ?: error("Publicação em andamento ou APK ausente; atualize novamente.")
+                    describe(candidate)
+                } else {
+                    val group = legacyReleases().flatMap { candidates(spec, it) }
+                    val c = group.filter { releaseOrder(it.tag) != null }.maxWithOrNull(
+                        compareBy<Candidate> { releaseOrder(it.tag)!! }.thenBy { it.spec.apk == spec.apk })
+                    if (c == null) AppState(spec, installed(spec)) else describe(c)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { AppState(spec, installed(spec), error = e.message ?: "Falha na consulta") }
+        }
+    }
+    private fun candidates(spec: AppSpec, release: JSONObject): List<Candidate> {
+        if (release.optBoolean("draft")) return emptyList()
+        val tag = release.getString("tag_name")
+        val assets = release.getJSONArray("assets").let { list -> (0 until list.length()).map { list.getJSONObject(it) } }
+        return assets.filter { it.optString("state") == "uploaded" && matchesRelease(spec, tag, release.optString("target_commitish"), it.optString("name")) }
+            .map { Candidate(spec.copy(apk = it.getString("name")), tag, release.optString("published_at"), it, assets, release.optString("body"), release.optString("html_url")) }
     }
     private fun releaseOrder(tag: String): Long? = ciCode(tag.removePrefix("lens-next-").removePrefix("spatial-sample-"))
     private data class Candidate(val spec: AppSpec, val tag: String, val published: String, val asset: JSONObject, val assets: List<JSONObject>, val notes: String, val page: String)
@@ -135,10 +147,14 @@ internal class ReleaseRepository(private val context: Context) {
         var sdk: Int? = null
         var cert: String? = null
         val meta = c.assets.singleOrNull { it.optString("name") == "update.json" && it.optString("state") == "uploaded" }
+        if (c.tag == spec.permanentTag) require(meta != null) { "Publicação em andamento; atualize novamente." }
         if (meta != null) {
             val metaUrl = meta.getString("browser_download_url")
             require(safeUrl(spec,metaUrl))
             val m = JSONObject(json(metaUrl))
+            if (c.tag == spec.permanentTag) {
+                require(m.getString("apkName") == spec.apk && m.getString("channel") == spec.channel) { "Metadados de canal divergentes" }
+            }
             if (m.getString("apkName") == spec.apk) {
                 require(m.getInt("schemaVersion") == 1)
                 val pkg = m.getString("packageName")
@@ -168,6 +184,7 @@ internal class ReleaseRepository(private val context: Context) {
                 }.singleOrNull() ?: ""
             }
         }
+        if (c.tag == spec.permanentTag) require(code != null && cert == SIGNER && digest.matches(Regex("[0-9a-f]{64}"))) { "Publicação incompleta" }
         val release = Release(c.tag,name,code,sdk,url,digest,size,c.notes,cert,c.page)
         return AppState(spec,installed(spec),release)
     }
