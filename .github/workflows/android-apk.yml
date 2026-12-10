@@ -1,6 +1,9 @@
 name: Android APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-apk.yml']
 permissions:
   contents: write
   packages: read
@@ -60,4 +63,6 @@ jobs:
           if-no-files-found: error
       - name: Cleanup signing
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/nous-signing"
+        run: |
+          rm -rf -- "$RUNNER_TEMP/nous-signing"
+          for name in NOUS_SIGNING_KEYSTORE_BASE64 NOUS_SIGNING_STORE_PASSWORD NOUS_SIGNING_KEY_PASSWORD NOUS_SIGNING_KEYSTORE_PATH NOUS_PACKAGES_TOKEN; do echo "$name=" >> "$GITHUB_ENV"; done
