@@ -5,6 +5,7 @@ plugins {
 val run = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
 val attempt = providers.environmentVariable("GITHUB_RUN_ATTEMPT").orNull?.toLongOrNull()
 val ci = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
+val preview = providers.gradleProperty("nousPreview").orNull == "true"
 val code = if (ci) {
     require(run != null && run in 1L..2_099_999L && attempt != null && attempt in 1L..999L)
     (requireNotNull(run) * 1000 + requireNotNull(attempt)).toInt()
@@ -14,7 +15,7 @@ val signingPassword = providers.environmentVariable("NOUS_SIGNING_STORE_PASSWORD
 val signingAlias = providers.environmentVariable("NOUS_SIGNING_KEY_ALIAS").orNull
 val signingKeyPassword = providers.environmentVariable("NOUS_SIGNING_KEY_PASSWORD").orNull
 val signed = listOf(signingPath, signingPassword, signingAlias, signingKeyPassword).all { !it.isNullOrBlank() }
-require(!ci || signed) { "Unified signing required in CI" }
+require(!ci || signed || preview) { "Unified signing required in CI" }
 android {
     namespace = "com.nous.updates"
     compileSdk = 37
@@ -23,9 +24,13 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = code
-        versionName = if (ci) "1.0.0-ci.$run.$attempt" else "1.0.0-local"
+        manifestPlaceholders["updatesLabel"] = if (preview) "Updates Preview" else "Updates"
+        versionName = if (preview) "1.0.0-preview.$run.$attempt" else if (ci) "1.0.0-ci.$run.$attempt" else "1.0.0-local"
     }
-    if (signed) {
+    if (preview) {
+        buildTypes.getByName("debug").applicationIdSuffix = ".preview"
+    }
+    if (signed && !preview) {
         signingConfigs.create("nous") {
             storeFile = file(requireNotNull(signingPath))
             storeType = "PKCS12"

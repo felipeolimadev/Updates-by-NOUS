@@ -12,3 +12,6 @@ CI code = run number * 1000 + attempt, one publishing workflow per package. Exac
 
 ## Validation
 Run unit tests and lint in CI; device acceptance remains required (refresh, offline/rate-limit errors, update, cancellation, self-update, wrong signer, downgrade and different package).
+
+## Keyless preview (temporary)
+The separate **Keyless preview** workflow checks out the exact public source revision recorded in the design-system lock and builds with Android's temporary debug key, without Bitwarden or GitHub Packages credentials. It publishes only `Updates-preview.apk` under a `preview-*` prerelease. The preview has application ID `com.nous.updates.preview` and can coexist with the future official app. It is not an official update and will never be selected by the updater. The normal Android APK workflow continues to require unified signing and verified remote AAR credentials. Preview keys may change between runs; uninstall only the preview if a future preview is incompatible.
