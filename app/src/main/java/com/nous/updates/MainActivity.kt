@@ -43,11 +43,15 @@ class MainActivity : ComponentActivity() {
         var progress by remember { mutableFloatStateOf(0f) }
         var message by remember { mutableStateOf<String?>(null) }
         var notes by remember { mutableStateOf<Release?>(null) }
+        var lastCheck by remember { mutableStateOf<String?>(null) }
         fun refresh() {
             if (refreshing || downloading != null) return
             refreshing = true
             scope.launch {
-                try { rows = apps.map { async { repo.refresh(it) } }.awaitAll() }
+                try {
+                    rows = apps.map { async { repo.refresh(it) } }.awaitAll()
+                    lastCheck = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
+                }
                 finally { refreshing = false }
             }
         }
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     item {
                         Text(rows.count { it.installed != null && it.available }.toString()+" atualizações", style = MaterialTheme.typography.headlineLarge)
                         Text("Puxe para verificar novas builds • Pré-releases", style = MaterialTheme.typography.bodyMedium)
+                        lastCheck?.let { Text("Última consulta: "+it, style = MaterialTheme.typography.bodySmall) }
                     }
                     items(rows, key = { it.spec.pkg }) { row ->
                         NousCard(Modifier.fillMaxWidth()) {
@@ -101,6 +106,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Text("Instalada: "+(row.installed?.name ?: "—"))
                             Text("Disponível: "+(row.release?.name ?: "—"))
+                            if (row.release == null && row.error == null && !refreshing) Text("Nenhuma release compatível publicada.")
                             row.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             if (row.release != null && row.release.minSdk > android.os.Build.VERSION.SDK_INT) Text("Android incompatível")
                             if (row.installed != null && row.installed.signer != SIGNER) Text("Assinatura instalada diferente; não será substituída.", color = MaterialTheme.colorScheme.error)

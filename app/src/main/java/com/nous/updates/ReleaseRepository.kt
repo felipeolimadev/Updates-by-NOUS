@@ -48,9 +48,17 @@ internal class ReleaseRepository(private val context: Context) {
         check(r.isSuccessful) { if (r.code == 403 || r.code == 429) "Limite de consultas do GitHub" else "GitHub: HTTP "+r.code }
         val body = requireNotNull(r.body)
         check(body.contentLength() <= 2_000_000)
-        val bytes = body.byteStream().readNBytes(2_000_001)
-        check(bytes.size <= 2_000_000)
-        bytes.toString(Charsets.UTF_8)
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        body.byteStream().use { stream ->
+            while (true) {
+                val n = stream.read(buffer)
+                if (n < 0) break
+                check(output.size() + n <= 2_000_000) { "Resposta muito grande" }
+                output.write(buffer, 0, n)
+            }
+        }
+        output.toString("UTF-8")
     }
     fun installed(spec: AppSpec): Installed? = try {
         @Suppress("DEPRECATION") val info = pm.getPackageInfo(spec.pkg, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -97,12 +105,13 @@ internal class ReleaseRepository(private val context: Context) {
         require(installed(spec)?.let { it.code < release.code && it.signer == SIGNER } != false)
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(dir, spec.pkg+"-"+release.code+".apk")
-        val tmp = File(dir, file.name+".part")
+        val tmp = File(dir, file.name+".part.apk")
         try {
             client.newCall(request(release.url)).execute().use { r ->
                 check(r.isSuccessful) { "Download: HTTP "+r.code }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var total = 0L
+                var lastPercent = -1
                 requireNotNull(r.body).byteStream().use { input -> tmp.outputStream().use { output ->
                     val buffer = ByteArray(64*1024)
                     while (true) {
@@ -112,7 +121,11 @@ internal class ReleaseRepository(private val context: Context) {
                         total += n
                         check(total <= release.size) { "Tamanho inesperado" }
                         digest.update(buffer,0,n); output.write(buffer,0,n)
-                        progress(total.toFloat()/release.size)
+                        val percent = (total*100/release.size).toInt()
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            withContext(Dispatchers.Main) { progress(percent/100f) }
+                        }
                     }
                 } }
                 check(total == release.size && digest.digest().hex() == release.digest) { "APK corrompido" }
