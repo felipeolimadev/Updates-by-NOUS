@@ -1,0 +1,63 @@
+name: Android APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  packages: read
+concurrency:
+  group: updates-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools build-tools;36.0.0
+      - run: |
+          sdkmanager 'platforms;android-37' || sdkmanager 'platforms;android-37.0'
+      - uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793
+        with:
+          access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
+          secrets: |
+            9300ad15-148f-474f-8c30-b51c00d62616 > NOUS_PACKAGES_USER
+            4807a9ae-8fec-4657-a718-b51c00d67c13 > NOUS_PACKAGES_TOKEN
+            7cf9150f-a199-46b0-a602-b51c00d50740 > NOUS_SIGNING_KEYSTORE_BASE64
+            264d5538-e35a-4f86-83db-b51c00d530e9 > NOUS_SIGNING_STORE_PASSWORD
+            6166bf5c-3e93-4597-8e9e-b51c00d553db > NOUS_SIGNING_KEY_ALIAS
+            f6a91f67-e8d2-42a2-a4db-b51c00d581cc > NOUS_SIGNING_KEY_PASSWORD
+            6fe0977c-29d7-4b51-a3db-b51c00d5b7fa > NOUS_SIGNING_SHA256
+            98af6278-4b21-4368-8cf3-b51c00d5caf4 > NOUS_SIGNING_SHA1
+      - name: Prepare signing key
+        run: |
+          python3 tools/nous_signing.py prepare "$RUNNER_TEMP/nous-signing"
+          echo "NOUS_SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/nous-signing/key.p12" >> "$GITHUB_ENV"
+          echo "NOUS_SIGNING_KEYSTORE_BASE64=" >> "$GITHUB_ENV"
+      - name: Build and test
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          python3 tools/nous_signing.py verify app/build/outputs/apk/debug/app-debug.apk "$apksigner"
+          bash tools/publish-ci-apk.sh Updates app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Updates-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Cleanup signing
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/nous-signing"
