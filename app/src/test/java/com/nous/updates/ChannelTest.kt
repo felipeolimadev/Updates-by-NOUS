@@ -14,6 +14,13 @@ class ChannelTest {
         assertFalse(matchesRelease(spatial,"spatial-sample-ci-106-1","main","NOUS-Spatial-Sample-105-1.apk"))
         val updates = apps.single { it.title == "Updates" }
         assertFalse(matchesRelease(updates,"preview-3-1","main","Updates-preview.apk"))
+        assertTrue(matchesRelease(next,"lens-next-ci-32-1","a".repeat(40),"Lens-lens-next-raw-first.apk"))
+        assertTrue(matchesRelease(spatial,"spatial-sample-ci-120-1","a".repeat(40),"Design-System-experiment-organic-spatial.apk"))
+        val catalog = apps.single { it.title == "Design System" }
+        assertTrue(matchesRelease(catalog,"ci-120-1","main","Design-System.apk"))
+        assertTrue(matchesRelease(catalog,"ci-94-1","main","NOUS-Catalog.apk"))
+        assertFalse(matchesRelease(catalog,"spatial-sample-ci-120-1","experiment/organic-spatial","Design-System-experiment-organic-spatial.apk"))
+        assertFalse(matchesRelease(next,"ci-120-1","main","Lens-lens-next-raw-first.apk"))
         assertEquals(8,apps.size)
         assertTrue(apps.single { it.title == "Hub" }.privateRepo)
     }

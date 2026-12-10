@@ -22,21 +22,23 @@ internal data class AppSpec(val title: String, val repo: String, val pkg: String
     val experimental get() = channel != "main"
 }
 internal val apps = listOf(
-    AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "NOUS.apk", privateRepo = true),
+    AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "Hub.apk", privateRepo = true),
     AppSpec("Lens", "Lens-by-NOUS", "com.nous.camera", "Lens.apk"),
     AppSpec("Orbit", "Orbit-by-NOUS", "com.nous.customtabs", "Orbit.apk"),
     AppSpec("Folio", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio.apk"),
     AppSpec("Updates", "Updates-by-NOUS", "com.nous.updates", "Updates.apk"),
-    AppSpec("Design System", "Design-System-NOUS", "com.felipeserver.nous.catalog", "NOUS-Catalog.apk"),
-    AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "LensNext-Lab-*.apk", "lens-next/raw-first"),
-    AppSpec("Spatial Sample", "Design-System-NOUS", "com.felipeserver.nous.spatial.sample", "NOUS-Spatial-Sample-*.apk", "experiment/organic-spatial")
+    AppSpec("Design System", "Design-System-NOUS", "com.felipeserver.nous.catalog", "Design-System.apk"),
+    AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "Lens-lens-next-raw-first.apk", "lens-next/raw-first"),
+    AppSpec("Spatial Sample", "Design-System-NOUS", "com.felipeserver.nous.spatial.sample", "Design-System-experiment-organic-spatial.apk", "experiment/organic-spatial")
 )
 internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = when (spec.channel) {
     "lens-next/raw-first" -> Regex("lens-next-ci-[0-9]+-[0-9]+").matches(tag) &&
-        asset == "LensNext-Lab-" + tag.removePrefix("lens-next-ci-") + ".apk"
+        (asset == spec.apk || asset == "LensNext-Lab-" + tag.removePrefix("lens-next-ci-") + ".apk")
     "experiment/organic-spatial" -> Regex("spatial-sample-ci-[0-9]+-[0-9]+").matches(tag) &&
-        asset == "NOUS-Spatial-Sample-" + tag.removePrefix("spatial-sample-ci-") + ".apk"
-    else -> asset == spec.apk && (target.isBlank() || target == "main" || target == "master" || target.matches(Regex("[0-9a-fA-F]{40}"))) &&
+        (asset == spec.apk || asset == "NOUS-Spatial-Sample-" + tag.removePrefix("spatial-sample-ci-") + ".apk")
+    else -> (asset == spec.apk || (spec.repo == "Design-System-NOUS" && asset == "NOUS-Catalog.apk") ||
+        (spec.repo == "Hub-by-NOUS" && asset == "NOUS.apk")) &&
+        (target.isBlank() || target == "main" || target == "master" || target.matches(Regex("[0-9a-fA-F]{40}"))) &&
         (ciCode(tag) != null || !tag.startsWith("preview-"))
 }
 internal data class Installed(val name: String, val code: Long, val signer: String?)
@@ -106,8 +108,8 @@ internal class ReleaseRepository(private val context: Context) {
             }
             specs.map { spec ->
                 val group = candidates.filter { it.spec.key == spec.key }
-                val c = if (group.isEmpty()) null else if (group.all { releaseOrder(it.tag) != null }) group.maxBy { releaseOrder(it.tag)!! }
-                    else group.maxWith(compareBy<Candidate> { it.published }.thenBy { it.tag })
+                val c = if (group.isEmpty()) null else if (group.all { releaseOrder(it.tag) != null }) group.maxWith(compareBy<Candidate> { releaseOrder(it.tag)!! }.thenBy { it.spec.apk == spec.apk })
+                    else group.maxWith(compareBy<Candidate> { it.published }.thenBy { it.tag }.thenBy { it.spec.apk == spec.apk })
                 if (c == null) AppState(spec, installed(spec))
                 else try { describe(c) } catch (e: Exception) { AppState(spec, installed(spec), error = e.message ?: "Metadados inválidos") }
             }
