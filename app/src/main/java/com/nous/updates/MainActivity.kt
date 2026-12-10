@@ -14,6 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -98,7 +105,7 @@ class MainActivity : ComponentActivity() {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(NousSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(NousSpacing.md)) {
                     item {
-                        Text(rows.count { it.knownUpdate }.toString()+" atualizações", style = MaterialTheme.typography.headlineLarge)
+                        Text(rows.filter { it.knownUpdate }.map { it.spec.pkg }.distinct().size.toString()+" atualizações", style = MaterialTheme.typography.headlineLarge)
                         Text("Puxe para verificar novas builds • Todos os canais", style = MaterialTheme.typography.bodyMedium)
                         lastCheck?.let { Text("Última consulta: "+it, style = MaterialTheme.typography.bodySmall) }
                         Row(horizontalArrangement = Arrangement.spacedBy(NousSpacing.sm)) {
@@ -111,13 +118,25 @@ class MainActivity : ComponentActivity() {
                         NousCard(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(row.spec.title, style = MaterialTheme.typography.titleLarge)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(row.spec.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false))
+                                        if (row.knownUpdate) {
+                                            Canvas(Modifier.size(18.dp).semantics { contentDescription = "Atualização disponível" }) {
+                                                drawCircle(Color(0xFFD32F2F))
+                                                val w = size.width
+                                                val h = size.height
+                                                drawLine(Color.White, Offset(w*.5f,h*.75f), Offset(w*.5f,h*.25f), strokeWidth = 1.8.dp.toPx())
+                                                drawLine(Color.White, Offset(w*.5f,h*.25f), Offset(w*.28f,h*.47f), strokeWidth = 1.8.dp.toPx())
+                                                drawLine(Color.White, Offset(w*.5f,h*.25f), Offset(w*.72f,h*.47f), strokeWidth = 1.8.dp.toPx())
+                                            }
+                                        }
+                                    }
                                     Text(row.spec.channel+" • "+row.spec.apk, style = MaterialTheme.typography.labelMedium)
                                 }
-                                Text(if (row.installed == null) "Não instalado" else if (row.knownUpdate) "Nova versão" else if (row.available) "Verificar APK" else if (row.release != null && row.installed.code == row.release.code && (row.release.certificate == null || row.installed.signer == row.release.certificate)) "Atualizado" else "Instalado")
+                                Text(if (row.installed == null) "Não instalado" else if (row.knownUpdate) "Nova versão" else if (row.available) "Verificar APK" else if (row.release?.code?.let { it < row.installed.code } == true) "Versão instalada mais recente" else if (row.release != null && row.installed.code == row.release.code && (row.release.certificate == null || row.installed.signer == row.release.certificate)) "Atualizado" else "Instalado")
                             }
-                            Text("Instalada: "+(row.installed?.name ?: "—"))
-                            Text("Disponível: "+(row.release?.name ?: "—"))
+                            Text("Instalada: "+(row.installed?.let { it.name+" ("+it.code+")" } ?: "—"))
+                            Text("Disponível: "+(row.release?.let { it.name + (it.code?.let { code -> " ("+code+")" } ?: "") } ?: "—"))
                             if (row.release != null && row.release.code == null) Text("Versão Android confirmada após baixar o APK.", style = MaterialTheme.typography.bodySmall)
                             if (row.spec.experimental) Text("Canal experimental • assinatura pode variar", style = MaterialTheme.typography.bodySmall)
                             if (row.release == null && row.error == null && !refreshing) Text("Nenhuma release compatível publicada.")

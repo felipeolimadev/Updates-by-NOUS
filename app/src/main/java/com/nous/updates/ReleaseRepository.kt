@@ -34,8 +34,9 @@ internal data class Release(val tag: String, val name: String, val code: Long?, 
 internal data class AppState(val spec: AppSpec, val installed: Installed? = null, val release: Release? = null, val error: String? = null) {
     val available get() = error == null && release != null && (release.minSdk == null || release.minSdk <= Build.VERSION.SDK_INT) && release.digest.matches(Regex("[0-9a-f]{64}")) &&
         (installed == null || ((spec.experimental || installed.signer == SIGNER) && (release.certificate == null || installed.signer == release.certificate) && (release.code == null || release.code > installed.code)))
-    val knownUpdate get() = available && installed != null && release?.code != null
+    val knownUpdate get() = available && isNewerVersion(installed?.code, release?.code)
 }
+internal fun isNewerVersion(installed: Long?, available: Long?): Boolean = installed != null && available != null && available > installed
 internal data class VerifiedApk(val file: File, val pkg: String, val name: String, val code: Long, val certificate: String, val experimental: Boolean)
 internal fun channelFor(tag: String, target: String, asset: String, prerelease: Boolean): String {
     if (tag.startsWith("lens-next-") || asset.startsWith("LensNext-", true)) return "lens-next"

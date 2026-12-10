@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/android-apk.yml']
+    paths: ['.github/workflows/android-apk.yml', 'app/**', 'settings.gradle.kts', 'gradle/**', 'tools/**']
 permissions:
   contents: write
   packages: read
