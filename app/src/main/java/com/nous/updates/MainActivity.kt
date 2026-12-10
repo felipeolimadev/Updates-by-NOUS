@@ -16,11 +16,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -150,7 +153,7 @@ class MainActivity : ComponentActivity() {
                                 NousButton(onClick = { install(row) }, enabled = row.available && downloading == null && !refreshing) {
                                     Text(if (row.release?.code == null && row.release != null) "Verificar APK" else if (row.installed == null) "Instalar" else "Atualizar")
                                 }
-                                if (row.release != null) NousButton(onClick = { notes = row.release }, style = NousButtonStyle.Text) { Text("Detalhes") }
+                                if (row.release != null) NousButton(onClick = { notes = row.release }, style = NousButtonStyle.Text) { Text("Changelog") }
                             }
                         }
                     }
@@ -158,7 +161,26 @@ class MainActivity : ComponentActivity() {
             }
         }
         message?.let { text -> NousDialog("Updates", text, "OK", "Fechar", { message = null }, { message = null }) }
-        notes?.let { release -> NousDialog(release.name, release.notes.take(1200), "GitHub", "Fechar", { notes = null; if (release.page.startsWith("https://github.com/felipeolimadev/")) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.page))) }, { notes = null }) }
+        notes?.let { release ->
+            Dialog(onDismissRequest = { notes = null }) {
+                NousCard(Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(NousSpacing.md)) {
+                        Text("O que mudou", style = MaterialTheme.typography.titleLarge)
+                        Text(release.name, style = MaterialTheme.typography.labelMedium)
+                        Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                            Text(release.changelog ?: "Changelog específico ainda não publicado. Notas da release:\n\n"+release.notes.take(12000), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(NousSpacing.sm)) {
+                            NousButton(onClick = { notes = null }) { Text("Fechar") }
+                            NousButton(onClick = {
+                                if (release.page.startsWith("https://github.com/felipeolimadev/"))
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.page)))
+                            }, style = NousButtonStyle.Text) { Text("GitHub") }
+                        }
+                    }
+                }
+            }
+        }
         pending?.let { apk ->
             NousDialog("Confirmar APK", "Pacote: "+apk.pkg+"\nVersão: "+apk.name+" ("+apk.code+")\nCertificado SHA-256: "+apk.certificate+"\n"+(if (apk.experimental) "Build experimental. Confirme a origem antes de instalar." else "APK verificado."), "Instalar", "Cancelar", { pending = null; try { launchInstaller(apk) } catch (e: Exception) { message = e.message } }, { pending = null })
         }

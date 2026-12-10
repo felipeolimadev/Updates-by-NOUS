@@ -13,3 +13,6 @@ Published APKs: `<App>.apk` on main, `<App>-<branch-with-slashes-replaced-by-hyp
 
 ## Permanent releases
 The canonical tag is the normalized branch name: main, lens-next-raw-first, or experiment-organic-spatial. Updates queries the exact tag, verifies metadata and digest, and only falls back to numbered CI releases if the permanent tag is not published yet. Existing releases remain historical. A rolling publication is not an atomic multi-asset transaction; a refresh/download during replacement may need retrying. No downgrade is offered.
+
+## Changelog
+Each permanent release publishes CHANGELOG.md and embeds the same text plus its SHA-256 in update.json. Updates shows the version-specific text in a scrollable Changelog dialog; older releases without it show their technical notes. Use descriptive commits and never invent changes or validation. The shared NOUS distribution contract defines the generator. Do not create branches without explicit owner approval.

@@ -43,7 +43,7 @@ internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: S
         ciCode(tag) != null
 }
 internal data class Installed(val name: String, val code: Long, val signer: String?)
-internal data class Release(val tag: String, val name: String, val code: Long?, val minSdk: Int?, val url: String, val digest: String, val size: Long, val notes: String, val certificate: String? = null, val page: String = "")
+internal data class Release(val tag: String, val name: String, val code: Long?, val minSdk: Int?, val url: String, val digest: String, val size: Long, val notes: String, val certificate: String? = null, val page: String = "", val changelog: String? = null)
 internal data class AppState(val spec: AppSpec, val installed: Installed? = null, val release: Release? = null, val error: String? = null) {
     val available get() = error == null && release != null && (release.minSdk == null || release.minSdk <= Build.VERSION.SDK_INT) && release.digest.matches(Regex("[0-9a-f]{64}")) &&
         (installed == null || (installed.signer == SIGNER && (release.certificate == null || installed.signer == release.certificate) && (release.code == null || release.code > installed.code)))
@@ -146,6 +146,7 @@ internal class ReleaseRepository(private val context: Context) {
         var code: Long? = null
         var sdk: Int? = null
         var cert: String? = null
+        var changelog: String? = null
         val meta = c.assets.singleOrNull { it.optString("name") == "update.json" && it.optString("state") == "uploaded" }
         if (c.tag == spec.permanentTag) require(meta != null) { "Publicação em andamento; atualize novamente." }
         if (meta != null) {
@@ -171,6 +172,8 @@ internal class ReleaseRepository(private val context: Context) {
                 require(expected.matches(Regex("[0-9a-f]{64}")))
                 require(digest.isBlank() || digest == expected)
                 digest = expected
+                val changes = m.optString("changelog")
+                if (changes.isNotBlank() && changes.length <= 12000 && MessageDigest.getInstance("SHA-256").digest(changes.toByteArray(Charsets.UTF_8)).hex() == m.optString("changelogSha256")) changelog = changes
             }
         }
         if (!digest.matches(Regex("[0-9a-f]{64}"))) {
@@ -185,7 +188,7 @@ internal class ReleaseRepository(private val context: Context) {
             }
         }
         if (c.tag == spec.permanentTag) require(code != null && cert == SIGNER && digest.matches(Regex("[0-9a-f]{64}"))) { "Publicação incompleta" }
-        val release = Release(c.tag,name,code,sdk,url,digest,size,c.notes,cert,c.page)
+        val release = Release(c.tag,name,code,sdk,url,digest,size,c.notes,cert,c.page,changelog)
         return AppState(spec,installed(spec),release)
     }
     suspend fun download(spec: AppSpec, release: Release, progress: (Float) -> Unit): VerifiedApk = withContext(Dispatchers.IO) {
