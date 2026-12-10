@@ -17,41 +17,37 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 internal const val SIGNER = "ef38920d1edc0ac610bc25a12f5acda280dcf36fcc94f7255268f8ab1283f587"
-internal data class AppSpec(val title: String, val repo: String, val pkg: String, val apk: String, val channel: String = "main") {
-    val key get() = "$repo/$channel/$apk"
-    val experimental get() = channel != "main" && channel != "stable"
+internal data class AppSpec(val title: String, val repo: String, val pkg: String, val apk: String, val channel: String = "main", val privateRepo: Boolean = false) {
+    val key get() = "$repo/$channel/$pkg"
+    val experimental get() = channel != "main"
 }
 internal val apps = listOf(
+    AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "NOUS.apk", privateRepo = true),
     AppSpec("Lens", "Lens-by-NOUS", "com.nous.camera", "Lens.apk"),
     AppSpec("Orbit", "Orbit-by-NOUS", "com.nous.customtabs", "Orbit.apk"),
     AppSpec("Folio", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio.apk"),
-    AppSpec("Design System", "Design-System-NOUS", "com.felipeserver.nous.catalog", "NOUS-Catalog.apk"),
     AppSpec("Updates", "Updates-by-NOUS", "com.nous.updates", "Updates.apk"),
-    AppSpec("Components", "NOUS-Components", "com.felipeserver.nous.sample", "NOUS-Components.apk")
+    AppSpec("Design System", "Design-System-NOUS", "com.felipeserver.nous.catalog", "NOUS-Catalog.apk"),
+    AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "LensNext-Lab-*.apk", "lens-next/raw-first"),
+    AppSpec("Spatial Sample", "Design-System-NOUS", "com.felipeserver.nous.spatial.sample", "NOUS-Spatial-Sample-*.apk", "experiment/organic-spatial")
 )
+internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = when (spec.channel) {
+    "lens-next/raw-first" -> Regex("lens-next-ci-[0-9]+-[0-9]+").matches(tag) &&
+        asset == "LensNext-Lab-" + tag.removePrefix("lens-next-ci-") + ".apk"
+    "experiment/organic-spatial" -> Regex("spatial-sample-ci-[0-9]+-[0-9]+").matches(tag) &&
+        asset == "NOUS-Spatial-Sample-" + tag.removePrefix("spatial-sample-ci-") + ".apk"
+    else -> asset == spec.apk && (target.isBlank() || target == "main" || target == "master" || target.matches(Regex("[0-9a-fA-F]{40}"))) &&
+        (ciCode(tag) != null || !tag.startsWith("preview-"))
+}
 internal data class Installed(val name: String, val code: Long, val signer: String?)
 internal data class Release(val tag: String, val name: String, val code: Long?, val minSdk: Int?, val url: String, val digest: String, val size: Long, val notes: String, val certificate: String? = null, val page: String = "")
 internal data class AppState(val spec: AppSpec, val installed: Installed? = null, val release: Release? = null, val error: String? = null) {
     val available get() = error == null && release != null && (release.minSdk == null || release.minSdk <= Build.VERSION.SDK_INT) && release.digest.matches(Regex("[0-9a-f]{64}")) &&
-        (installed == null || ((spec.experimental || installed.signer == SIGNER) && (release.certificate == null || installed.signer == release.certificate) && (release.code == null || release.code > installed.code)))
+        (installed == null || (installed.signer == SIGNER && (release.certificate == null || installed.signer == release.certificate) && (release.code == null || release.code > installed.code)))
     val knownUpdate get() = available && isNewerVersion(installed?.code, release?.code)
 }
 internal fun isNewerVersion(installed: Long?, available: Long?): Boolean = installed != null && available != null && available > installed
 internal data class VerifiedApk(val file: File, val pkg: String, val name: String, val code: Long, val certificate: String, val experimental: Boolean)
-internal fun channelFor(tag: String, target: String, asset: String, prerelease: Boolean): String {
-    if (tag.startsWith("lens-next-") || asset.startsWith("LensNext-", true)) return "lens-next"
-    if (tag.startsWith("spatial-sample-") || asset.startsWith("NOUS-Spatial-Sample-", true)) return "spatial-sample"
-    if (tag.startsWith("preview-") && asset.equals("Updates-preview.apk", true)) return "preview"
-    if (target.isNotBlank() && target != "main" && target != "master" && !target.matches(Regex("[0-9a-fA-F]{40}"))) return target
-    if (ciCode(tag) != null) return "main"
-    return Regex("^(.+?)-ci-[0-9]+-[0-9]+$").matchEntire(tag)?.groupValues?.get(1) ?: if (prerelease) "other-prereleases" else "stable"
-}
-internal fun specFor(base: AppSpec, channel: String, asset: String): AppSpec = when {
-    base.repo == "Lens-by-NOUS" && channel == "lens-next" -> AppSpec("Lens Next", base.repo, "com.nous.camera.next", asset, channel)
-    base.repo == "Design-System-NOUS" && channel == "spatial-sample" -> AppSpec("Spatial Sample", base.repo, "com.felipeserver.nous.spatial.sample", asset, channel)
-    base.repo == "Updates-by-NOUS" && channel == "preview" -> AppSpec("Updates Preview", base.repo, "com.nous.updates.preview", asset, channel)
-    else -> base.copy(pkg = if (asset == base.apk || channel == "stable") base.pkg else "", apk = asset, channel = channel)
-}
 internal fun ciCode(tag: String): Long? {
     val m = Regex("ci-([0-9]+)-([0-9]+)").matchEntire(tag) ?: return null
     val n = m.groupValues[1].toLongOrNull() ?: return null
@@ -87,42 +83,39 @@ internal class ReleaseRepository(private val context: Context) {
         @Suppress("DEPRECATION") val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
         Installed(info.versionName ?: "?", info.longVersionCode, signer(info))
     } catch (_: PackageManager.NameNotFoundException) { null }
-    suspend fun refresh(base: AppSpec): List<AppState> = withContext(Dispatchers.IO) {
+    suspend fun refresh(specs: List<AppSpec>): List<AppState> = withContext(Dispatchers.IO) {
+        if (specs.first().privateRepo) return@withContext specs.map { AppState(it, installed(it), error = "Repositório privado — consulta autenticada necessária") }
         try {
-            val result = latestChannels(base)
-            if (result.isEmpty()) listOf(AppState(base, installed(base))) else result
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { listOf(AppState(base, installed(base), error = e.message ?: "Falha na consulta")) }
-    }
-    private data class Candidate(val spec: AppSpec, val tag: String, val published: String, val asset: JSONObject, val assets: List<JSONObject>, val notes: String, val page: String)
-    private fun latestChannels(base: AppSpec): List<AppState> {
-        val candidates = mutableListOf<Candidate>()
-        for (page in 1..10) {
-            val array = JSONArray(json("https://api.github.com/repos/felipeolimadev/"+base.repo+"/releases?per_page=30&page="+page))
-            for (i in 0 until array.length()) {
-                val release = array.getJSONObject(i)
-                if (release.optBoolean("draft")) continue
-                val tag = release.getString("tag_name")
-                val assets = release.getJSONArray("assets").let { list -> (0 until list.length()).map { list.getJSONObject(it) } }
-                for (asset in assets) {
-                    val name = asset.optString("name")
-                    if (!name.endsWith(".apk", true) || asset.optString("state") != "uploaded") continue
-                    val channel = channelFor(tag, release.optString("target_commitish"), name, release.optBoolean("prerelease"))
-                    val spec = specFor(base, channel, name)
-                    candidates += Candidate(spec, tag, release.optString("published_at"), asset, assets, release.optString("body"), release.optString("html_url"))
+            val candidates = mutableListOf<Candidate>()
+            for (page in 1..10) {
+                val array = JSONArray(json("https://api.github.com/repos/felipeolimadev/"+specs.first().repo+"/releases?per_page=30&page="+page))
+                for (i in 0 until array.length()) {
+                    val release = array.getJSONObject(i)
+                    if (release.optBoolean("draft")) continue
+                    val tag = release.getString("tag_name")
+                    val assets = release.getJSONArray("assets").let { list -> (0 until list.length()).map { list.getJSONObject(it) } }
+                    for (asset in assets) {
+                        val name = asset.optString("name")
+                        if (asset.optString("state") != "uploaded") continue
+                        for (spec in specs) if (matchesRelease(spec, tag, release.optString("target_commitish"), name)) {
+                            candidates += Candidate(spec.copy(apk = name), tag, release.optString("published_at"), asset, assets, release.optString("body"), release.optString("html_url"))
+                        }
+                    }
                 }
+                if (array.length() < 30) break
             }
-            if (array.length() < 30) break
-        }
-        return candidates.groupBy {
-            if (it.spec.channel in setOf("lens-next","spatial-sample","preview")) it.spec.channel
-            else it.spec.channel + "/" + it.spec.apk.replace(Regex("[-_]\\d+(?:[-_.]\\d+)*(?=\\.apk$)", RegexOption.IGNORE_CASE), "")
-        }.values.map { group ->
-            val c = if (group.all { ciCode(it.tag) != null }) group.maxBy { ciCode(it.tag)!! }
-                else group.maxWith(compareBy<Candidate> { it.published }.thenBy { it.tag })
-            try { describe(c) } catch (e: Exception) { AppState(c.spec, installed(c.spec), error = e.message ?: "Metadados inválidos") }
-        }.sortedWith(compareBy<AppState> { it.spec.experimental }.thenBy { it.spec.title }.thenBy { it.spec.channel })
+            specs.map { spec ->
+                val group = candidates.filter { it.spec.key == spec.key }
+                val c = if (group.isEmpty()) null else if (group.all { releaseOrder(it.tag) != null }) group.maxBy { releaseOrder(it.tag)!! }
+                    else group.maxWith(compareBy<Candidate> { it.published }.thenBy { it.tag })
+                if (c == null) AppState(spec, installed(spec))
+                else try { describe(c) } catch (e: Exception) { AppState(spec, installed(spec), error = e.message ?: "Metadados inválidos") }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { specs.map { AppState(it, installed(it), error = e.message ?: "Falha na consulta") } }
     }
+    private fun releaseOrder(tag: String): Long? = ciCode(tag.removePrefix("lens-next-").removePrefix("spatial-sample-"))
+    private data class Candidate(val spec: AppSpec, val tag: String, val published: String, val asset: JSONObject, val assets: List<JSONObject>, val notes: String, val page: String)
     private fun safeUrl(spec: AppSpec, url: String): Boolean {
         val parsed = url.toHttpUrlOrNull() ?: return false
         return parsed.isHttps && parsed.host == "github.com" && parsed.username.isEmpty() && parsed.password.isEmpty() &&
@@ -155,7 +148,7 @@ internal class ReleaseRepository(private val context: Context) {
                 sdk = m.getInt("minSdk")
                 cert = m.getString("signingSha256")
                 require(cert.matches(Regex("[0-9a-f]{64}")))
-                if (!spec.experimental) require(cert == SIGNER)
+                require(cert == SIGNER) { "Assinatura NOUS incompatível" }
                 val expected = m.getString("sha256")
                 require(expected.matches(Regex("[0-9a-f]{64}")))
                 require(digest.isBlank() || digest == expected)
@@ -213,7 +206,7 @@ internal class ReleaseRepository(private val context: Context) {
             check(spec.pkg.isBlank() || info.packageName == spec.pkg) { "Pacote inesperado" }
             check(release.code == null || (info.longVersionCode == release.code && info.versionName == release.name)) { "Versão divergente" }
             check(release.certificate == null || cert == release.certificate) { "Certificado divergente" }
-            check(spec.experimental || cert == SIGNER) { "Assinatura NOUS incompatível" }
+            check(cert == SIGNER) { "Assinatura NOUS incompatível" }
             check((info.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "Android incompatível" }
             val local = installedPackage(info.packageName)
             check(local == null || local.signer == cert) { "Assinatura diferente da instalação. Nenhum app será removido." }

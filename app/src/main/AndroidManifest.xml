@@ -4,8 +4,7 @@
     <queries>
         <package android:name="com.nous.camera.next"/>
         <package android:name="com.felipeserver.nous.spatial.sample"/>
-        <package android:name="com.nous.updates.preview"/>
-        <package android:name="com.felipeserver.nous.sample"/>
+        <package android:name="com.nous.hub"/>
         <package android:name="com.nous.updates"/>
         <package android:name="com.nous.camera"/>
         <package android:name="com.nous.customtabs"/>

@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             refreshing = true
             scope.launch {
                 try {
-                    rows = apps.map { async { repo.refresh(it) } }.awaitAll().flatten()
+                    rows = apps.groupBy { it.repo }.values.map { async { repo.refresh(it) } }.awaitAll().flatten().sortedBy { row -> apps.indexOfFirst { it.key == row.spec.key } }
                     lastCheck = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
                 }
                 finally { refreshing = false }
@@ -131,18 +131,18 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                    Text(row.spec.channel+" • "+row.spec.apk, style = MaterialTheme.typography.labelMedium)
+                                    Text(row.spec.channel, style = MaterialTheme.typography.labelMedium)
                                 }
-                                Text(if (row.installed == null) "Não instalado" else if (row.knownUpdate) "Nova versão" else if (row.available) "Verificar APK" else if (row.release?.code?.let { it < row.installed.code } == true) "Versão instalada mais recente" else if (row.release != null && row.installed.code == row.release.code && (row.release.certificate == null || row.installed.signer == row.release.certificate)) "Atualizado" else "Instalado")
+                                Text(if (row.spec.privateRepo) "Privado" else if (row.installed == null) "Não instalado" else if (row.knownUpdate) "Nova versão" else if (row.available) "Verificar APK" else if (row.release?.code?.let { it < row.installed.code } == true) "Versão instalada mais recente" else if (row.release != null && row.installed.code == row.release.code && (row.release.certificate == null || row.installed.signer == row.release.certificate)) "Atualizado" else "Instalado")
                             }
                             Text("Instalada: "+(row.installed?.let { it.name+" ("+it.code+")" } ?: "—"))
                             Text("Disponível: "+(row.release?.let { it.name + (it.code?.let { code -> " ("+code+")" } ?: "") } ?: "—"))
                             if (row.release != null && row.release.code == null) Text("Versão Android confirmada após baixar o APK.", style = MaterialTheme.typography.bodySmall)
-                            if (row.spec.experimental) Text("Canal experimental • assinatura pode variar", style = MaterialTheme.typography.bodySmall)
+                            if (row.spec.experimental) Text("Canal experimental • assinatura NOUS obrigatória", style = MaterialTheme.typography.bodySmall)
                             if (row.release == null && row.error == null && !refreshing) Text("Nenhuma release compatível publicada.")
                             row.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             if (row.release != null && row.release.minSdk != null && row.release.minSdk > android.os.Build.VERSION.SDK_INT) Text("Android incompatível")
-                            if (row.installed != null && (!row.spec.experimental && row.installed.signer != SIGNER || row.release?.certificate?.let { it != row.installed.signer } == true)) Text("Assinatura instalada diferente; não será substituída.", color = MaterialTheme.colorScheme.error)
+                            if (row.installed != null && (row.installed.signer != SIGNER || row.release?.certificate?.let { it != row.installed.signer } == true)) Text("Assinatura instalada diferente; não será substituída.", color = MaterialTheme.colorScheme.error)
                             if (downloading == row.spec.key) {
                                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                                 Text("Baixando "+(progress*100).toInt()+"%")
