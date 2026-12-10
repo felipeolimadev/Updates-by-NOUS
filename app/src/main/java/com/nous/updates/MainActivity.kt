@@ -44,12 +44,18 @@ class MainActivity : ComponentActivity() {
         var message by remember { mutableStateOf<String?>(null) }
         var notes by remember { mutableStateOf<Release?>(null) }
         var lastCheck by remember { mutableStateOf<String?>(null) }
+        var filter by remember { mutableStateOf("Todos") }
+        var pending by remember { mutableStateOf<VerifiedApk?>(null) }
+        fun launchInstaller(apk: VerifiedApk) {
+            val uri = FileProvider.getUriForFile(this@MainActivity, packageName+".files", apk.file)
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }
         fun refresh() {
             if (refreshing || downloading != null) return
             refreshing = true
             scope.launch {
                 try {
-                    rows = apps.map { async { repo.refresh(it) } }.awaitAll()
+                    rows = apps.map { async { repo.refresh(it) } }.awaitAll().flatten()
                     lastCheck = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
                 }
                 finally { refreshing = false }
@@ -72,14 +78,12 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:"+packageName)))
                 return
             }
-            downloading = row.spec.pkg
+            downloading = row.spec.key
             progress = 0f
             scope.launch {
                 try {
                     val apk = repo.download(row.spec, release) { progress = it }
-                    val uri = FileProvider.getUriForFile(this@MainActivity, packageName+".files", apk)
-                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    if (apk.experimental || release.code == null) pending = apk else launchInstaller(apk)
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { message = e.message ?: "Não foi possível instalar" }
                 finally { downloading = null }
@@ -94,28 +98,38 @@ class MainActivity : ComponentActivity() {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(NousSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(NousSpacing.md)) {
                     item {
-                        Text(rows.count { it.installed != null && it.available }.toString()+" atualizações", style = MaterialTheme.typography.headlineLarge)
-                        Text("Puxe para verificar novas builds • Pré-releases", style = MaterialTheme.typography.bodyMedium)
+                        Text(rows.count { it.knownUpdate }.toString()+" atualizações", style = MaterialTheme.typography.headlineLarge)
+                        Text("Puxe para verificar novas builds • Todos os canais", style = MaterialTheme.typography.bodyMedium)
                         lastCheck?.let { Text("Última consulta: "+it, style = MaterialTheme.typography.bodySmall) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(NousSpacing.sm)) {
+                            listOf("Todos","Main","Experimentos").forEach { label ->
+                                FilterChip(selected = filter == label, onClick = { filter = label }, label = { Text(label) })
+                            }
+                        }
                     }
-                    items(rows, key = { it.spec.pkg }) { row ->
+                    items(rows.filter { filter == "Todos" || (filter == "Main" && !it.spec.experimental) || (filter == "Experimentos" && it.spec.experimental) }, key = { it.spec.key }) { row ->
                         NousCard(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(row.spec.title, style = MaterialTheme.typography.titleLarge)
-                                Text(if (row.installed == null) "Não instalado" else if (row.available) "Nova versão" else if (row.release != null && row.installed.signer == SIGNER && row.installed.code == row.release.code) "Atualizado" else "Instalado")
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.spec.title, style = MaterialTheme.typography.titleLarge)
+                                    Text(row.spec.channel+" • "+row.spec.apk, style = MaterialTheme.typography.labelMedium)
+                                }
+                                Text(if (row.installed == null) "Não instalado" else if (row.knownUpdate) "Nova versão" else if (row.available) "Verificar APK" else if (row.release != null && row.installed.code == row.release.code && (row.release.certificate == null || row.installed.signer == row.release.certificate)) "Atualizado" else "Instalado")
                             }
                             Text("Instalada: "+(row.installed?.name ?: "—"))
                             Text("Disponível: "+(row.release?.name ?: "—"))
+                            if (row.release != null && row.release.code == null) Text("Versão Android confirmada após baixar o APK.", style = MaterialTheme.typography.bodySmall)
+                            if (row.spec.experimental) Text("Canal experimental • assinatura pode variar", style = MaterialTheme.typography.bodySmall)
                             if (row.release == null && row.error == null && !refreshing) Text("Nenhuma release compatível publicada.")
                             row.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (row.release != null && row.release.minSdk > android.os.Build.VERSION.SDK_INT) Text("Android incompatível")
-                            if (row.installed != null && row.installed.signer != SIGNER) Text("Assinatura instalada diferente; não será substituída.", color = MaterialTheme.colorScheme.error)
-                            if (downloading == row.spec.pkg) {
+                            if (row.release != null && row.release.minSdk != null && row.release.minSdk > android.os.Build.VERSION.SDK_INT) Text("Android incompatível")
+                            if (row.installed != null && (!row.spec.experimental && row.installed.signer != SIGNER || row.release?.certificate?.let { it != row.installed.signer } == true)) Text("Assinatura instalada diferente; não será substituída.", color = MaterialTheme.colorScheme.error)
+                            if (downloading == row.spec.key) {
                                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                                 Text("Baixando "+(progress*100).toInt()+"%")
                             } else Row(horizontalArrangement = Arrangement.spacedBy(NousSpacing.sm)) {
                                 NousButton(onClick = { install(row) }, enabled = row.available && downloading == null && !refreshing) {
-                                    Text(if (row.installed == null) "Instalar" else "Atualizar")
+                                    Text(if (row.release?.code == null && row.release != null) "Verificar APK" else if (row.installed == null) "Instalar" else "Atualizar")
                                 }
                                 if (row.release != null) NousButton(onClick = { notes = row.release }, style = NousButtonStyle.Text) { Text("Detalhes") }
                             }
@@ -125,6 +139,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         message?.let { text -> NousDialog("Updates", text, "OK", "Fechar", { message = null }, { message = null }) }
-        notes?.let { release -> NousDialog(release.name, release.notes.take(1200), "OK", "Fechar", { notes = null }, { notes = null }) }
+        notes?.let { release -> NousDialog(release.name, release.notes.take(1200), "GitHub", "Fechar", { notes = null; if (release.page.startsWith("https://github.com/felipeolimadev/")) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.page))) }, { notes = null }) }
+        pending?.let { apk ->
+            NousDialog("Confirmar APK", "Pacote: "+apk.pkg+"\nVersão: "+apk.name+" ("+apk.code+")\nCertificado SHA-256: "+apk.certificate+"\n"+(if (apk.experimental) "Build experimental. Confirme a origem antes de instalar." else "APK verificado."), "Instalar", "Cancelar", { pending = null; try { launchInstaller(apk) } catch (e: Exception) { message = e.message } }, { pending = null })
+        }
     }
 }

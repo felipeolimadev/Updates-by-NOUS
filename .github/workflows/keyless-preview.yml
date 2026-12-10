@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/keyless-preview.yml']
+    paths: ['.github/workflows/keyless-preview.yml', 'app/**', 'settings.gradle.kts', 'gradle/**']
 permissions:
   contents: read
 concurrency:
