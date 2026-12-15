@@ -2,6 +2,23 @@ package com.nous.updates
 import org.junit.Assert.*
 import org.junit.Test
 class ChannelTest {
+    @Test fun folioArtefactChannelIsSeparateAndStrict() {
+        val main = apps.single { it.title == "Folio" }
+        val artefact = apps.single { it.channel == FOLIO_ARTEFACT_CHANNEL }
+        val sha = "87cb6b7a125ecc2f43ac86164b4635b66c79bdb8"
+        assertEquals(main.pkg, artefact.pkg)
+        assertNotEquals(main.key, artefact.key)
+        assertTrue(artefact.experimental)
+        assertTrue(matchesRelease(artefact,"artefact-ci-124-1",sha,"Folio-debug-124-1.apk"))
+        assertFalse(matchesRelease(main,"artefact-ci-124-1",sha,"Folio-debug-124-1.apk"))
+        assertFalse(matchesRelease(artefact,"artefact-ci-124-1",sha,"Folio-debug-123-1.apk"))
+        assertFalse(matchesRelease(artefact,"artefact-ci-124-1","main","Folio-debug-124-1.apk"))
+        assertFalse(matchesRelease(artefact,"artefact-ci-124-1000",sha,"Folio-debug-124-1000.apk"))
+        assertFalse(matchesRelease(artefact,"main","main","Folio.apk"))
+        assertEquals(124001L, releaseOrder("artefact-ci-124-1"))
+        assertTrue(isNewerVersion(123001, folioArtefactCode("artefact-ci-124-1")))
+        assertTrue(releaseOrder("artefact-ci-124-1")!! > releaseOrder("artefact-ci-123-999")!!)
+    }
     @Test fun activeChannels() {
         val orbit = apps.single { it.title == "Orbit" }
         assertTrue(matchesRelease(orbit,"ci-33-1","a".repeat(40),"Orbit.apk"))
@@ -26,7 +43,7 @@ class ChannelTest {
         assertTrue(matchesRelease(spatial,"experiment-organic-spatial","main","Design-System-experiment-organic-spatial.apk"))
         assertFalse(matchesRelease(next,"main","main","Lens-lens-next-raw-first.apk"))
         assertFalse(matchesRelease(catalog,"experiment-organic-spatial","main","Design-System.apk"))
-        assertEquals(8,apps.size)
+        assertEquals(9,apps.size)
         assertTrue(apps.single { it.title == "Hub" }.privateRepo)
     }
 }

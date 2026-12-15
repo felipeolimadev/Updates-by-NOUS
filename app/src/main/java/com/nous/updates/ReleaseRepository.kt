@@ -22,17 +22,22 @@ internal data class AppSpec(val title: String, val repo: String, val pkg: String
     val experimental get() = channel != "main"
     val permanentTag get() = channel.replace('/', '-')
 }
+internal const val FOLIO_ARTEFACT_CHANNEL = "experiment/artefact-foundation"
 internal val apps = listOf(
     AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "Hub.apk", privateRepo = true),
     AppSpec("Lens", "Lens-by-NOUS", "com.nous.camera", "Lens.apk"),
     AppSpec("Orbit", "Orbit-by-NOUS", "com.nous.customtabs", "Orbit.apk"),
     AppSpec("Folio", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio.apk"),
+    AppSpec("Folio Artefact", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio-experiment-artefact-foundation.apk", FOLIO_ARTEFACT_CHANNEL),
     AppSpec("Updates", "Updates-by-NOUS", "com.nous.updates", "Updates.apk"),
     AppSpec("Design System", "Design-System-NOUS", "com.felipeserver.nous.catalog", "Design-System.apk"),
     AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "Lens-lens-next-raw-first.apk", "lens-next/raw-first"),
     AppSpec("Spatial Sample", "Design-System-NOUS", "com.felipeserver.nous.spatial.sample", "Design-System-experiment-organic-spatial.apk", "experiment/organic-spatial")
 )
 internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = if (tag == spec.permanentTag) asset == spec.apk else when (spec.channel) {
+    FOLIO_ARTEFACT_CHANNEL -> spec.repo == "Folio-by-NOUS" &&
+        target.matches(Regex("[0-9a-fA-F]{40}")) && folioArtefactCode(tag) != null &&
+        asset == "Folio-debug-" + tag.removePrefix("artefact-ci-") + ".apk"
     "lens-next/raw-first" -> Regex("lens-next-ci-[0-9]+-[0-9]+").matches(tag) &&
         (asset == spec.apk || asset == "LensNext-Lab-" + tag.removePrefix("lens-next-ci-") + ".apk")
     "experiment/organic-spatial" -> Regex("spatial-sample-ci-[0-9]+-[0-9]+").matches(tag) &&
@@ -43,7 +48,7 @@ internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: S
         ciCode(tag) != null
 }
 internal data class Installed(val name: String, val code: Long, val signer: String?)
-internal data class Release(val tag: String, val name: String, val code: Long?, val minSdk: Int?, val url: String, val digest: String, val size: Long, val notes: String, val certificate: String? = null, val page: String = "", val changelog: String? = null)
+internal data class Release(val tag: String, val name: String, val code: Long?, val minSdk: Int?, val url: String, val digest: String, val size: Long, val notes: String, val certificate: String? = null, val page: String = "", val changelog: String? = null, val versionNameVerified: Boolean = false)
 internal data class AppState(val spec: AppSpec, val installed: Installed? = null, val release: Release? = null, val error: String? = null) {
     val available get() = error == null && release != null && (release.minSdk == null || release.minSdk <= Build.VERSION.SDK_INT) && release.digest.matches(Regex("[0-9a-f]{64}")) &&
         (installed == null || (installed.signer == SIGNER && (release.certificate == null || installed.signer == release.certificate) && (release.code == null || release.code > installed.code)))
@@ -57,6 +62,12 @@ internal fun ciCode(tag: String): Long? {
     val a = m.groupValues[2].toLongOrNull() ?: return null
     return if (n in 1L..2_099_999L && a in 1L..999L) n*1000+a else null
 }
+internal fun folioArtefactCode(tag: String): Long? =
+    if (tag.startsWith("artefact-ci-")) ciCode(tag.removePrefix("artefact-")) else null
+internal fun releaseOrder(tag: String): Long? = folioArtefactCode(tag)
+    ?: ciCode(tag.removePrefix("lens-next-").removePrefix("spatial-sample-"))
+internal fun matchesApkVersion(release: Release, code: Long, name: String?): Boolean =
+    (release.code == null || code == release.code) && (!release.versionNameVerified || name == release.name)
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 255) }
 private fun signer(info: PackageInfo): String? = info.signingInfo?.apkContentsSigners?.singleOrNull()?.let {
     MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex()
@@ -128,7 +139,6 @@ internal class ReleaseRepository(private val context: Context) {
         return assets.filter { it.optString("state") == "uploaded" && matchesRelease(spec, tag, release.optString("target_commitish"), it.optString("name")) }
             .map { Candidate(spec.copy(apk = it.getString("name")), tag, release.optString("published_at"), it, assets, release.optString("body"), release.optString("html_url")) }
     }
-    private fun releaseOrder(tag: String): Long? = ciCode(tag.removePrefix("lens-next-").removePrefix("spatial-sample-"))
     private data class Candidate(val spec: AppSpec, val tag: String, val published: String, val asset: JSONObject, val assets: List<JSONObject>, val notes: String, val page: String)
     private fun safeUrl(spec: AppSpec, url: String): Boolean {
         val parsed = url.toHttpUrlOrNull() ?: return false
@@ -143,7 +153,13 @@ internal class ReleaseRepository(private val context: Context) {
         val size = c.asset.getLong("size")
         require(size in 1L..2_000_000_000L)
         var name = c.tag
-        var code: Long? = null
+        // The Folio CI contract embeds run*1000+attempt in versionCode.
+        // Legacy artefact releases have no update.json; the manifest is checked
+        // after download, before the installer is ever launched.
+        val inferredCode = if (spec.channel == FOLIO_ARTEFACT_CHANNEL) folioArtefactCode(c.tag) else null
+        var code: Long? = inferredCode
+        if (inferredCode != null) name = "Build " + inferredCode / 1000 + "." + inferredCode % 1000
+        var versionNameVerified = false
         var sdk: Int? = null
         var cert: String? = null
         var changelog: String? = null
@@ -163,7 +179,12 @@ internal class ReleaseRepository(private val context: Context) {
                 require(spec.pkg.isBlank() || spec.pkg == pkg)
                 spec = spec.copy(pkg = pkg)
                 name = m.getString("versionName")
-                code = m.getLong("versionCode").also { require(it in 1L..2_100_000_000L) }
+                code = m.getLong("versionCode").also {
+                    require(it in 1L..2_100_000_000L)
+                    require(inferredCode == null || inferredCode == it) { "Versão divergente da tag CI" }
+                }
+                if (spec.channel == FOLIO_ARTEFACT_CHANNEL) require(m.getString("channel") == spec.channel)
+                versionNameVerified = true
                 sdk = m.getInt("minSdk")
                 cert = m.getString("signingSha256")
                 require(cert.matches(Regex("[0-9a-f]{64}")))
@@ -188,7 +209,7 @@ internal class ReleaseRepository(private val context: Context) {
             }
         }
         if (c.tag == spec.permanentTag) require(code != null && cert == SIGNER && digest.matches(Regex("[0-9a-f]{64}"))) { "Publicação incompleta" }
-        val release = Release(c.tag,name,code,sdk,url,digest,size,c.notes,cert,c.page,changelog)
+        val release = Release(c.tag,name,code,sdk,url,digest,size,c.notes,cert,c.page,changelog,versionNameVerified)
         return AppState(spec,installed(spec),release)
     }
     suspend fun download(spec: AppSpec, release: Release, progress: (Float) -> Unit): VerifiedApk = withContext(Dispatchers.IO) {
@@ -226,7 +247,7 @@ internal class ReleaseRepository(private val context: Context) {
             check(info != null) { "APK inválido" }
             val cert = signer(info) ?: error("Assinatura não identificada")
             check(spec.pkg.isBlank() || info.packageName == spec.pkg) { "Pacote inesperado" }
-            check(release.code == null || (info.longVersionCode == release.code && info.versionName == release.name)) { "Versão divergente" }
+            check(matchesApkVersion(release, info.longVersionCode, info.versionName)) { "Versão divergente" }
             check(release.certificate == null || cert == release.certificate) { "Certificado divergente" }
             check(cert == SIGNER) { "Assinatura NOUS incompatível" }
             check((info.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "Android incompatível" }

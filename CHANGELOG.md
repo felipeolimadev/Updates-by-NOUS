@@ -6,3 +6,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [hybrid-changelog-v1] [main] **Melhorias:** O histórico de mudanças combina notas registradas pelos agentes e commits não documentados, organizado por categoria na release e no Updates.
 
 - [updates-main-ds-policy-001] [main] **Melhorias:** Atualiza as instruções do consumidor para usar a main oficial do NOUS Design System e versões Maven imutáveis, preservando pins legados até migração deliberada e bloqueando builds cruzados automáticos.
+
+- [updates-folio-artefact-001] [main] **Correções:** Reconhece o canal experimental Folio Artefact e suas releases imutáveis, identifica novas versões pelo código numérico da tag CI e confere pacote, versão, digest e assinatura no APK antes de instalar. Mantém a release principal e a confirmação de instalação experimental.
