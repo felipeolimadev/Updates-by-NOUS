@@ -12,3 +12,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [nous-coordination-v1] [main] **Infraestrutura:** Adota coordenação obrigatória por Issues privadas do Hub e Project #1; nenhuma alteração funcional ou de distribuição.
 
 - [updates-catalog-governance-20261216] [main] **Correções:** Atualiza o catálogo Artefact e remove Spatial Sample da lista ativa, sem modificar verificações de assinatura e versão; centraliza o TODO.
+
+- [updates-public-hub-20261216] [main] **Correções:** Habilita consulta pública do canal oficial do Hub sem credenciais, sem oferecer releases antigas como atualizações.

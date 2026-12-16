@@ -48,6 +48,12 @@ class ChannelTest {
         assertFalse(matchesRelease(catalog,"experiment-organic-spatial","main","Design-System.apk"))
         assertFalse(apps.any { it.channel == "experiment/organic-spatial" })
         assertEquals(8,apps.size)
-        assertTrue(apps.single { it.title == "Hub" }.privateRepo)
+        val hub = apps.single { it.title == "Hub" }
+        assertFalse(hub.privateRepo)
+        assertFalse(hub.allowLegacyFallback)
+        assertEquals("com.nous.hub", hub.pkg)
+        assertTrue(matchesRelease(hub, "main", "main", "Hub.apk"))
+        assertFalse(matchesRelease(hub, "v1.2-mnn-log", "main", "NOUS.apk"))
+        assertFalse(matchesRelease(hub, "ci-120-1", "main", "Hub.apk"))
     }
 }

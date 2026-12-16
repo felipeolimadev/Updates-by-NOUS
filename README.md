@@ -2,9 +2,9 @@
 
 # Updates by NOUS
 
-Canonical catalog: Hub (private, installed version only), Lens, Orbit, Folio, Updates and Design System Artefact catalog (tag artefact-catalog-main, logical channel main); Lens Next (lens-next/raw-first). Only active release channels are listed. Historical Orbit Lab, temporary Updates Preview, retired CI branches and the legacy NOUS Components repository are not distribution targets. No releases or historical artifacts are deleted.
+Canonical catalog: Hub (public main channel), Lens, Orbit, Folio, Updates and Design System Artefact catalog (tag artefact-catalog-main, logical channel main); Lens Next (lens-next/raw-first). Only active release channels are listed. Historical Orbit Lab, temporary Updates Preview, retired CI branches and the legacy NOUS Components repository are not distribution targets. No releases or historical artifacts are deleted.
 
-The updater reads public non-draft GitHub Releases including CI prereleases, matches repository/channel/asset, compares Android longVersionCode with update.json, and requires the pinned unified NOUS signer for every install. Legacy releases lacking metadata display the tag and verify actual APK manifest, hash and signer on download; they never claim a known update before verification. Hub remains private: no embedded token and no anonymous remote version.
+The updater reads public non-draft GitHub Releases including CI prereleases, matches repository/channel/asset, compares Android longVersionCode with update.json, and requires the pinned unified NOUS signer for every install. Legacy releases lacking metadata display the tag and verify actual APK manifest, hash and signer on download; they never claim a known update before verification. Hub is public: use the official rolling main channel without embedded credentials; historical releases are not update candidates. If main is absent, show the unpublished-channel state.
 
 Official builds use the Bitwarden key, exact remote Design System pin, tests, lint and verified publication. No keyless workflow or debug-signed public fallback. Never create branches without explicit owner authorization.
 

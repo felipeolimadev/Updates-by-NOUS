@@ -24,7 +24,7 @@ internal data class AppSpec(val title: String, val repo: String, val pkg: String
 }
 internal const val FOLIO_ARTEFACT_CHANNEL = "experiment/artefact-foundation"
 internal val apps = listOf(
-    AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "Hub.apk", privateRepo = true),
+    AppSpec("Hub", "Hub-by-NOUS", "com.nous.hub", "Hub.apk", allowLegacyFallback = false),
     AppSpec("Lens", "Lens-by-NOUS", "com.nous.camera", "Lens.apk"),
     AppSpec("Orbit", "Orbit-by-NOUS", "com.nous.customtabs", "Orbit.apk"),
     AppSpec("Folio", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio.apk"),
