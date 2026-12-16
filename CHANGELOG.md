@@ -14,3 +14,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [updates-catalog-governance-20261216] [main] **Correções:** Atualiza o catálogo Artefact e remove Spatial Sample da lista ativa, sem modificar verificações de assinatura e versão; centraliza o TODO.
 
 - [updates-public-hub-20261216] [main] **Correções:** Habilita consulta pública do canal oficial do Hub sem credenciais, sem oferecer releases antigas como atualizações.
+
+- [coordination-v2-20261216] [main] **Melhorias:** Adota leases temporárias e checkpoints não bloqueantes do NOUS v2, sem alterar aplicativo ou pin.
