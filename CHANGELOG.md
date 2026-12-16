@@ -10,3 +10,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [updates-folio-artefact-001] [main] **Correções:** Reconhece o canal experimental Folio Artefact e suas releases imutáveis, identifica novas versões pelo código numérico da tag CI e confere pacote, versão, digest e assinatura no APK antes de instalar. Mantém a release principal e a confirmação de instalação experimental.
 
 - [nous-coordination-v1] [main] **Infraestrutura:** Adota coordenação obrigatória por Issues privadas do Hub e Project #1; nenhuma alteração funcional ou de distribuição.
+
+- [updates-catalog-governance-20261216] [main] **Correções:** Atualiza o catálogo Artefact e remove Spatial Sample da lista ativa, sem modificar verificações de assinatura e versão; centraliza o TODO.

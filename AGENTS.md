@@ -14,7 +14,7 @@ Before completing any task, including subagent work, append a Portuguese, user-f
 
 A única fonte oficial de código compartilhado é https://github.com/felipeolimadev/Design-System-NOUS na branch `main`. A main contém a fundação Artefact Foundation. Organic Spatial foi descontinuado; não usar nem recriar essa arquitetura. A antiga `experiment/artefact-foundation` é apenas origem/histórico da promoção, não destino para novas contribuições.
 
-Antes de qualquer trabalho de UI compartilhada, ler o [contrato central de integração](https://github.com/felipeolimadev/Design-System-NOUS/blob/main/docs/CONSUMER-INTEGRATION.md), o AGENTS.md, README.md, docs/ARTEFACT-PORT.md e docs/ROADMAP.md da main e conferir as APIs reais de `:designsystem`/`:backdrop`. Não referenciar os antigos docs DESIGN/COMPONENTS/INTEGRATION/COMPONENT-CONTRIBUTION/CONSUMER-AGENTS/VALIDATION: eles não existem na estrutura atual.
+Antes de qualquer trabalho de UI compartilhada, ler o [contrato central de integração](https://github.com/felipeolimadev/Design-System-NOUS/blob/main/docs/CONSUMER-INTEGRATION.md), o AGENTS.md, README.md, docs/ARTEFACT-PORT.md e docs/ROADMAP.md da main e conferir as APIs reais de `:designsystem`/`:backdrop`. Consultar a documentação atual na main, sem retomar instruções da fundação legada.
 
 Novas integrações/migrações aprovadas devem consumir somente versões Maven exatas e imutáveis do GitHub Packages privado:
 - `com.nous:designsystem:<versão>`
@@ -28,3 +28,6 @@ Pins devem ser exatos e registrados em `gradle/nous-design-system.lock.json`. At
 Publicações do Design System **não podem disparar builds, migrações ou atualização automática de pins** nos aplicativos. Cada consumidor sincroniza manualmente quando uma tarefa autorizar. Builds continuam seguindo alterações relevantes do próprio app e/ou `workflow_dispatch`, conforme a política local. Preservar IDs de pacote, assinatura, dados locais, armazenamento e integrações de cada aplicativo. Não criar branches sem autorização e não misturar esta atualização documental com migração de código.
 
 **Estado deste consumidor:** a main ainda está no pacote legado `com.felipeserver.nous:designsystem` (pin `0.1.0-dev.38.1`). Não trocar coordenadas, imports, APIs, minSdk nem componentes nesta atualização documental. Em uma tarefa de migração própria, substituir o verificador e o filtro Maven legados pela política `com.nous` da main e validar a UI; não usar o sincronizador antigo para resolver o novo artefato.
+
+## TODO oficial
+Consulte o [Project NOUS — Updates](https://github.com/users/felipeolimadev/projects/1/views/8) antes de cada rodada. Vincule tarefa e claim, atualize evidências, estado e bloqueios; não manter TODOs paralelos. O catálogo Artefact usa tag artefact-catalog-main, canal lógico main e package com.nous.catalog.artefact, sem fallback para catálogo antigo. Organic Spatial é histórico. Preservar signer, IDs e proteção contra downgrade.

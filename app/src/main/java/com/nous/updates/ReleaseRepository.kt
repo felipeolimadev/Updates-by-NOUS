@@ -17,10 +17,10 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 internal const val SIGNER = "ef38920d1edc0ac610bc25a12f5acda280dcf36fcc94f7255268f8ab1283f587"
-internal data class AppSpec(val title: String, val repo: String, val pkg: String, val apk: String, val channel: String = "main", val privateRepo: Boolean = false) {
+internal data class AppSpec(val title: String, val repo: String, val pkg: String, val apk: String, val channel: String = "main", val privateRepo: Boolean = false, val releaseTag: String? = null, val allowLegacyFallback: Boolean = true) {
     val key get() = "$repo/$channel/$pkg"
     val experimental get() = channel != "main"
-    val permanentTag get() = channel.replace('/', '-')
+    val permanentTag get() = releaseTag ?: channel.replace('/', '-')
 }
 internal const val FOLIO_ARTEFACT_CHANNEL = "experiment/artefact-foundation"
 internal val apps = listOf(
@@ -30,18 +30,15 @@ internal val apps = listOf(
     AppSpec("Folio", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio.apk"),
     AppSpec("Folio Artefact", "Folio-by-NOUS", "com.felipeserver.nous_readitlater", "Folio-experiment-artefact-foundation.apk", FOLIO_ARTEFACT_CHANNEL),
     AppSpec("Updates", "Updates-by-NOUS", "com.nous.updates", "Updates.apk"),
-    AppSpec("Design System", "Design-System-NOUS", "com.felipeserver.nous.catalog", "Design-System.apk"),
-    AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "Lens-lens-next-raw-first.apk", "lens-next/raw-first"),
-    AppSpec("Spatial Sample", "Design-System-NOUS", "com.felipeserver.nous.spatial.sample", "Design-System-experiment-organic-spatial.apk", "experiment/organic-spatial")
+    AppSpec("Design System", "Design-System-NOUS", "com.nous.catalog.artefact", "Design-System.apk", releaseTag = "artefact-catalog-main", allowLegacyFallback = false),
+    AppSpec("Lens Next", "Lens-by-NOUS", "com.nous.camera.next", "Lens-lens-next-raw-first.apk", "lens-next/raw-first")
 )
-internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = if (tag == spec.permanentTag) asset == spec.apk else when (spec.channel) {
+internal fun matchesRelease(spec: AppSpec, tag: String, target: String, asset: String): Boolean = if (tag == spec.permanentTag) asset == spec.apk else if (!spec.allowLegacyFallback) false else when (spec.channel) {
     FOLIO_ARTEFACT_CHANNEL -> spec.repo == "Folio-by-NOUS" &&
         target.matches(Regex("[0-9a-fA-F]{40}")) && folioArtefactCode(tag) != null &&
         asset == "Folio-debug-" + tag.removePrefix("artefact-ci-") + ".apk"
     "lens-next/raw-first" -> Regex("lens-next-ci-[0-9]+-[0-9]+").matches(tag) &&
         (asset == spec.apk || asset == "LensNext-Lab-" + tag.removePrefix("lens-next-ci-") + ".apk")
-    "experiment/organic-spatial" -> Regex("spatial-sample-ci-[0-9]+-[0-9]+").matches(tag) &&
-        (asset == spec.apk || asset == "NOUS-Spatial-Sample-" + tag.removePrefix("spatial-sample-ci-") + ".apk")
     else -> (asset == spec.apk || (spec.repo == "Design-System-NOUS" && asset == "NOUS-Catalog.apk") ||
         (spec.repo == "Hub-by-NOUS" && asset == "NOUS.apk")) &&
         (target.isBlank() || target == "main" || target == "master" || target.matches(Regex("[0-9a-fA-F]{40}"))) &&
@@ -65,7 +62,7 @@ internal fun ciCode(tag: String): Long? {
 internal fun folioArtefactCode(tag: String): Long? =
     if (tag.startsWith("artefact-ci-")) ciCode(tag.removePrefix("artefact-")) else null
 internal fun releaseOrder(tag: String): Long? = folioArtefactCode(tag)
-    ?: ciCode(tag.removePrefix("lens-next-").removePrefix("spatial-sample-"))
+    ?: ciCode(tag.removePrefix("lens-next-"))
 internal fun matchesApkVersion(release: Release, code: Long, name: String?): Boolean =
     (release.code == null || code == release.code) && (!release.versionNameVerified || name == release.name)
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -122,6 +119,8 @@ internal class ReleaseRepository(private val context: Context) {
                     val candidate = candidates(spec, permanent).singleOrNull()
                         ?: error("Publicação em andamento ou APK ausente; atualize novamente.")
                     describe(candidate)
+                } else if (!spec.allowLegacyFallback) {
+                    AppState(spec, installed(spec), error = "Canal oficial ainda não publicado")
                 } else {
                     val group = legacyReleases().flatMap { candidates(spec, it) }
                     val c = group.filter { releaseOrder(it.tag) != null }.maxWithOrNull(

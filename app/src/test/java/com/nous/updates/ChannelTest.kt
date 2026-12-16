@@ -26,24 +26,28 @@ class ChannelTest {
         val next = apps.single { it.title == "Lens Next" }
         assertTrue(matchesRelease(next,"lens-next-ci-22-1","a".repeat(40),"LensNext-Lab-22-1.apk"))
         assertFalse(matchesRelease(next,"ci-22-1","main","Lens.apk"))
-        val spatial = apps.single { it.title == "Spatial Sample" }
-        assertTrue(matchesRelease(spatial,"spatial-sample-ci-106-1","main","NOUS-Spatial-Sample-106-1.apk"))
-        assertFalse(matchesRelease(spatial,"spatial-sample-ci-106-1","main","NOUS-Spatial-Sample-105-1.apk"))
         val updates = apps.single { it.title == "Updates" }
         assertFalse(matchesRelease(updates,"preview-3-1","main","Updates-preview.apk"))
         assertTrue(matchesRelease(next,"lens-next-ci-32-1","a".repeat(40),"Lens-lens-next-raw-first.apk"))
-        assertTrue(matchesRelease(spatial,"spatial-sample-ci-120-1","a".repeat(40),"Design-System-experiment-organic-spatial.apk"))
         val catalog = apps.single { it.title == "Design System" }
-        assertTrue(matchesRelease(catalog,"ci-120-1","main","Design-System.apk"))
-        assertTrue(matchesRelease(catalog,"ci-94-1","main","NOUS-Catalog.apk"))
+        assertEquals("main",catalog.channel)
+        assertEquals("artefact-catalog-main",catalog.permanentTag)
+        assertEquals("com.nous.catalog.artefact",catalog.pkg)
+        assertFalse(catalog.experimental)
+        assertFalse(catalog.allowLegacyFallback)
+        assertTrue(matchesRelease(catalog,"artefact-catalog-main","main","Design-System.apk"))
+        assertFalse(matchesRelease(catalog,"artefact-catalog-main","main","NOUS-Catalog.apk"))
+        assertFalse(matchesRelease(catalog,"main","main","Design-System.apk"))
+        assertFalse(matchesRelease(catalog,"ci-120-1","main","Design-System.apk"))
+        assertFalse(matchesRelease(catalog,"ci-94-1","main","NOUS-Catalog.apk"))
         assertFalse(matchesRelease(catalog,"spatial-sample-ci-120-1","experiment/organic-spatial","Design-System-experiment-organic-spatial.apk"))
         assertFalse(matchesRelease(next,"ci-120-1","main","Lens-lens-next-raw-first.apk"))
         assertTrue(matchesRelease(orbit,"main","main","Orbit.apk"))
         assertTrue(matchesRelease(next,"lens-next-raw-first","main","Lens-lens-next-raw-first.apk"))
-        assertTrue(matchesRelease(spatial,"experiment-organic-spatial","main","Design-System-experiment-organic-spatial.apk"))
         assertFalse(matchesRelease(next,"main","main","Lens-lens-next-raw-first.apk"))
         assertFalse(matchesRelease(catalog,"experiment-organic-spatial","main","Design-System.apk"))
-        assertEquals(9,apps.size)
+        assertFalse(apps.any { it.channel == "experiment/organic-spatial" })
+        assertEquals(8,apps.size)
         assertTrue(apps.single { it.title == "Hub" }.privateRepo)
     }
 }
