@@ -8,3 +8,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [updates-main-ds-policy-001] [main] **Melhorias:** Atualiza as instruções do consumidor para usar a main oficial do NOUS Design System e versões Maven imutáveis, preservando pins legados até migração deliberada e bloqueando builds cruzados automáticos.
 
 - [updates-folio-artefact-001] [main] **Correções:** Reconhece o canal experimental Folio Artefact e suas releases imutáveis, identifica novas versões pelo código numérico da tag CI e confere pacote, versão, digest e assinatura no APK antes de instalar. Mantém a release principal e a confirmação de instalação experimental.
+
+- [nous-coordination-v1] [main] **Infraestrutura:** Adota coordenação obrigatória por Issues privadas do Hub e Project #1; nenhuma alteração funcional ou de distribuição.
